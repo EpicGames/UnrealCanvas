@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "download_base": "https://github.com/EpicGames/UnrealCanvas/releases/download",
+  "channels": {
+    "release": [
+      {
+        "version": "v0.24.0",
+        "path": "release/v0.24.0/",
+        "manifest": "release/v0.24.0/merlin-release.json",
+        "build_channel": "stable",
+        "commit_subject": "Unreal Canvas v0.24.0",
+        "commit_date": "2026-11-13T15:41:49-08:00",
+        "released_at": "2026-11-14T00:07:15Z",
+        "server_version": "0.24.0",
+        "platforms": ["windows-x64", "macos-arm64", "linux-x64"]
+      }
+    ]
+  }
+}

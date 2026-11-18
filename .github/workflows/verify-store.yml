@@ -1,0 +1,40 @@
+name: Verify release store
+
+# Every change to the store is checked against the rules the Unreal Canvas
+# plugin applies, so a release that the editor would silently skip fails here.
+# A published release also has its zips downloaded and hashed.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      online:
+        description: Also download and hash every published zip
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Test the verifier
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Verify the store
+        run: python3 tools/verify_store.py
+
+      - name: Verify the published zips
+        if: github.event_name == 'release' || inputs.online
+        run: python3 tools/verify_store.py --online
