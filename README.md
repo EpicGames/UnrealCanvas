@@ -11,12 +11,9 @@ This repository publishes updates to the Unreal Canvas server, the program the p
 
 ## Getting updates in the editor
 
-1. Open **Edit > Editor Preferences > Plugins > Unreal Canvas Bridge**.
-2. Under **Version Management**, set **Build Source** to **Unreal Canvas releases (offer updates)**.
+There is nothing to set up. The server that ships with your engine version installs and updates on its own.
 
-The server that ships with your engine version keeps installing and updating on its own, as it does without this setting. Releases published here are extra: the editor lists the ones your plugin version supports, and when one is newer than the server you are running it tells you. Nothing is downloaded unless you choose **Download and update** on that message, or pick a release yourself under **Pinned Version**. The editor checks the download before it installs and runs it.
-
-To stay on a particular release, set **Version Selection Mode** to **Pinned** and pick it. A pinned editor is not offered updates.
+Releases published here are extra. When one is newer than the server you are running and your plugin version supports it, the editor tells you. Nothing is downloaded unless you choose **Download and update** on that message. The editor checks the download before it installs it, then restarts Unreal Canvas on it, so save your graph changes first.
 
 The editor only makes plain, anonymous HTTPS requests to this repository. It sends no account details and no project data.
 
