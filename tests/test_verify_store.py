@@ -31,15 +31,18 @@ class RepositoryStore(unittest.TestCase):
 
 
 class StoreCopy(unittest.TestCase):
-    """A copy of the real store that a test can change."""
+    """A copy of the real store, cut down to its newest release, that a test can change.
+
+    Only the newest release is kept, so the tests hold however many releases the store lists.
+    """
 
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix="unrealcanvas-store-"))
         self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
-        shutil.copy(REPO / "index.json", self.root / "index.json")
-        shutil.copytree(REPO / "release", self.root / "release")
-        self.index = json.loads((self.root / "index.json").read_text())
+        self.index = json.loads((REPO / "index.json").read_text())
         self.entry = self.index["channels"]["release"][0]
+        self.index["channels"]["release"] = [self.entry]
+        shutil.copytree(REPO / self.entry["path"], self.root / self.entry["path"])
         self.manifest_path = self.root / self.entry["manifest"]
         self.manifest = json.loads(self.manifest_path.read_text())
 
@@ -113,10 +116,11 @@ class BrokenStores(StoreCopy):
         self.assertTrue(any("newest first" in error for error in errors), errors)
 
     def test_manifest_version_must_match_the_index(self):
-        self.manifest["version"] = "v0.25.0"
-        self.manifest["tag"] = "v0.25.0"
+        self.manifest["version"] = "v0.98.0"
+        self.manifest["tag"] = "v0.98.0"
         errors = self.errors()
-        self.assertTrue(any("the index lists 'v0.24.0'" in error for error in errors), errors)
+        expected = f"the index lists '{self.entry['version']}'"
+        self.assertTrue(any(expected in error for error in errors), errors)
 
     def test_zip_name_is_fixed(self):
         self.manifest["platforms"]["linux-x64"]["zip"] = "../other.zip"
