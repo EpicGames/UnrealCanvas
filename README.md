@@ -12,9 +12,11 @@ This repository publishes updates to the Unreal Canvas server, the program the p
 ## Getting updates in the editor
 
 1. Open **Edit > Editor Preferences > Plugins > Unreal Canvas Bridge**.
-2. Under **Version Management**, set **Build Source** to **Unreal Canvas releases (download updates)**.
+2. Under **Version Management**, set **Build Source** to **Unreal Canvas releases (offer updates)**.
 
-The editor then lists the releases published here, downloads the newest one that your plugin version supports, checks it, and runs it. To stay on a particular release, set **Version Selection Mode** to **Pinned** and pick it.
+The server that ships with your engine version keeps installing and updating on its own, as it does without this setting. Releases published here are extra: the editor lists the ones your plugin version supports, and when one is newer than the server you are running it tells you. Nothing is downloaded unless you choose **Download and update** on that message, or pick a release yourself under **Pinned Version**. The editor checks the download before it installs and runs it.
+
+To stay on a particular release, set **Version Selection Mode** to **Pinned** and pick it. A pinned editor is not offered updates.
 
 The editor only makes plain, anonymous HTTPS requests to this repository. It sends no account details and no project data.
 
@@ -81,7 +83,9 @@ python3 tools/verify_store.py --online
 python3 -m unittest discover -s tests -v
 ```
 
-The `Verify release store` workflow runs the tests and the first check on every push and pull request, and the `--online` check whenever a release is published.
+The `Verify release store` workflow runs the tests and the first check on every push and pull request, and the `--online` check on every push to `main` and whenever a release is published.
+
+`--online` fetches the URLs an editor fetches, without logging in. While this repository is private those URLs answer 404, so the check fails unless `GITHUB_TOKEN` is set; it then reads the same files through the GitHub API and says so in its report. The workflow sets the token.
 
 ### Publishing a release
 

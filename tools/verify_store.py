@@ -10,6 +10,10 @@ script applies the same rules and says what is wrong.
     python3 tools/verify_store.py --assets-dir DIR      # also hash zips in DIR
     python3 tools/verify_store.py --online              # also download and hash the published zips
 
+--online fetches what an editor fetches, anonymously. While the repository is
+private those URLs answer 404; with GITHUB_TOKEN set, the same files are then
+read through the GitHub API, and the report says so.
+
 Standard library only. Exit status 0 when everything checked is valid, 1 otherwise.
 """
 
@@ -21,7 +25,9 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -41,6 +47,17 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 # This store publishes releases only. The plugin knows these channels too, and
 # would list their entries, so they must stay empty here.
 OTHER_CHANNELS = ("dev", "preview", "pr", "branch")
+
+# Where a GitHub-hosted store keeps the index and the zips. Only these shapes can be
+# read through the API when the anonymous URL is refused.
+GITHUB_RAW_URL = re.compile(r"https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)")
+GITHUB_DOWNLOAD_BASE = re.compile(r"https://github\.com/([^/]+)/([^/]+)/releases/download")
+GITHUB_API = "https://api.github.com"
+PRIVATE_NOTE = "read through the GitHub API with a token; the URL an editor uses is refused, as for a private repository"
+
+# raw.githubusercontent.com serves a file for a few minutes after it changes.
+INDEX_RETRIES = 6
+INDEX_RETRY_SECONDS = 60
 
 _CHUNK = 1 << 20
 
@@ -253,22 +270,80 @@ def check_local_assets(assets_dir: Path, version: str, assets: dict[str, dict], 
         check_bytes(label, asset, sha256, size, report)
 
 
-def open_url(url: str):
+class _DropTokenOnRedirect(urllib.request.HTTPRedirectHandler):
+    """A release asset redirects to a signed storage URL, which must not be sent the token."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urllib.parse.urlsplit(newurl).hostname != urllib.parse.urlsplit(req.full_url).hostname:
+            new.remove_header("Authorization")
+        return new
+
+
+def open_url(url: str, token: str | None = None, accept: str | None = None):
+    """Open url. Anonymous, as an editor is, unless a token is passed."""
     request = urllib.request.Request(url, headers={"User-Agent": "unrealcanvas-verify-store"})
-    token = os.environ.get("GITHUB_TOKEN")
+    if accept:
+        request.add_header("Accept", accept)
     if token:
         request.add_header("Authorization", f"Bearer {token}")
-    return urllib.request.urlopen(request, timeout=60)
+    return urllib.request.build_opener(_DropTokenOnRedirect).open(request, timeout=60)
+
+
+def is_refused(exc: Exception) -> bool:
+    """GitHub answers 404 for a private repository's files, and 401 or 403 for a bad or missing login."""
+    return isinstance(exc, urllib.error.HTTPError) and exc.code in (401, 403, 404)
+
+
+def api_index_url(store_url: str) -> str | None:
+    match = GITHUB_RAW_URL.fullmatch(store_url)
+    if not match:
+        return None
+    owner, repo, ref = match.groups()
+    return f"{GITHUB_API}/repos/{owner}/{repo}/contents/index.json?ref={urllib.parse.quote(ref)}"
+
+
+def api_asset_urls(base: str, version: str, token: str) -> dict[str, str] | None:
+    """The API download URL of each asset on the release tagged version, by file name."""
+    match = GITHUB_DOWNLOAD_BASE.fullmatch(base)
+    if not match:
+        return None
+    owner, repo = match.groups()
+    url = f"{GITHUB_API}/repos/{owner}/{repo}/releases/tags/{urllib.parse.quote(version)}"
+    with open_url(url, token, "application/vnd.github+json") as response:
+        release = json.loads(response.read().decode("utf-8"))
+    return {asset["name"]: asset["url"] for asset in release.get("assets", [])}
+
+
+def fetch_index(store_url: str, token: str | None):
+    """The served index.json, and whether it had to be read through the API."""
+    index_url = f"{store_url}/index.json"
+    try:
+        with open_url(index_url) as response:
+            return json.loads(response.read().decode("utf-8")), False
+    except urllib.error.URLError as exc:
+        api_url = api_index_url(store_url) if token and is_refused(exc) else None
+        if api_url is None:
+            raise
+    with open_url(api_url, token, "application/vnd.github.raw+json") as response:
+        return json.loads(response.read().decode("utf-8")), True
 
 
 def check_online(root: Path, store_url: str, index, releases: dict[str, dict[str, dict]], report: Report) -> None:
     """What an editor sees: the served index, then every zip the manifests name."""
+    token = os.environ.get("GITHUB_TOKEN") or None
     index_url = f"{store_url}/index.json"
     try:
-        with open_url(index_url) as response:
-            served = json.loads(response.read().decode("utf-8"))
+        served, through_api = fetch_index(store_url, token)
+        for _ in range(INDEX_RETRIES):
+            if served == index or through_api:
+                break
+            time.sleep(INDEX_RETRY_SECONDS)
+            served, through_api = fetch_index(store_url, token)
         if served != index:
             report.error(index_url, "differs from index.json in this checkout")
+        elif through_api:
+            report.ok(f"{index_url} matches this checkout ({PRIVATE_NOTE})")
         else:
             report.ok(f"{index_url} matches this checkout")
     except (urllib.error.URLError, ValueError, OSError) as exc:
@@ -278,15 +353,28 @@ def check_online(root: Path, store_url: str, index, releases: dict[str, dict[str
     if not isinstance(base, str):
         return
     for version, assets in sorted(releases.items()):
+        api_urls: dict[str, str] | None = None
         for platform, asset in sorted(assets.items()):
             url = f"{base}/{version}/{asset['zip']}"
+            through_api = False
             try:
-                with open_url(url) as response:
+                try:
+                    response = open_url(url)
+                except urllib.error.URLError as exc:
+                    if not (token and is_refused(exc)):
+                        raise
+                    if api_urls is None:
+                        api_urls = api_asset_urls(base, version, token) or {}
+                    if asset["zip"] not in api_urls:
+                        raise
+                    response = open_url(api_urls[asset["zip"]], token, "application/octet-stream")
+                    through_api = True
+                with response:
                     sha256, size = hash_stream(response)
-            except (urllib.error.URLError, OSError) as exc:
+            except (urllib.error.URLError, ValueError, KeyError, OSError) as exc:
                 report.error(url, f"cannot be downloaded ({exc})")
                 continue
-            check_bytes(url, asset, sha256, size, report)
+            check_bytes(f"{url} ({PRIVATE_NOTE})" if through_api else url, asset, sha256, size, report)
 
 
 def verify(root: Path, assets_dir: Path | None = None, assets_version: str | None = None,

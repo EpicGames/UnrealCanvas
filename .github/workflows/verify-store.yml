@@ -2,7 +2,8 @@ name: Verify release store
 
 # Every change to the store is checked against the rules the Unreal Canvas
 # plugin applies, so a release that the editor would silently skip fails here.
-# A published release also has its zips downloaded and hashed.
+# A published release, and every change to main, also has the published zips
+# downloaded and hashed: main's index.json is what editors are offered.
 on:
   push:
     branches: [main]
@@ -35,6 +36,10 @@ jobs:
       - name: Verify the store
         run: python3 tools/verify_store.py
 
+      # The token only matters while the repository is private, when the URLs an
+      # editor uses answer 404 and the same files are read through the API instead.
       - name: Verify the published zips
-        if: github.event_name == 'release' || inputs.online
+        if: github.event_name == 'release' || github.event_name == 'push' || inputs.online
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/verify_store.py --online
