@@ -93,4 +93,4 @@ The `Verify release store` workflow runs the tests and the first check on every 
 
 ## License
 
-The contents of this repository and the server zips attached to its releases are part of Unreal Engine and are licensed under the [Unreal Engine End User License Agreement](https://www.unrealengine.com/eula). See [LICENSE](LICENSE), which also covers the third-party software in the server and the models a release can download.
+The contents of this repository and the server zips attached to its releases are part of Unreal Engine and are licensed under the [Unreal Engine End User License Agreement](https://www.unrealengine.com/eula). See [LICENSE](LICENSE), which also covers the third-party software in the server.

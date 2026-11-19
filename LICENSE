@@ -10,8 +10,3 @@ Third-party software included in the Unreal Canvas server is licensed under
 its own terms. Unreal Canvas lists each component with its license text under
 Help > About Unreal Canvas, in the "Third-party software" and "Transitive
 notices" sections.
-
-The AI models and supporting files that the server downloads at your request
-are not part of this repository or its releases. Each is licensed by its owner
-under the terms named in the "license" and "license_url" fields of the
-release's manifest, release/<version>/merlin-release.json.
