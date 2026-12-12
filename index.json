@@ -4,6 +4,17 @@
   "channels": {
     "release": [
       {
+        "version": "v1.4.0",
+        "path": "release/v1.4.0/",
+        "manifest": "release/v1.4.0/merlin-release.json",
+        "build_channel": "stable",
+        "commit_subject": "Unreal Canvas v1.4.0",
+        "commit_date": "2026-12-12T02:11:04-08:00",
+        "released_at": "2026-12-12T10:42:10Z",
+        "server_version": "1.4.0",
+        "platforms": ["windows-x64", "macos-arm64", "linux-x64"]
+      },
+      {
         "version": "v1.3.0",
         "path": "release/v1.3.0/",
         "manifest": "release/v1.3.0/merlin-release.json",
